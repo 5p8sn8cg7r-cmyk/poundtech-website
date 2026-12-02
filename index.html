@@ -3813,13 +3813,10 @@ function renderProductCard(product, status) {
 
     PT.stash(product);
 
-    const handler =
-        "event.stopPropagation(); addCart('" +
-        js(product.id) + "', '" +
-        js(product.supplier_id) + "', '" +
-        js(product.name) + "', " +
-        Number(PT.sale(product).now) + ", '" +
-        js(product.image_url) + "')";
+    const hasSizes = !!(product.specifications && product.specifications.sizes && String(product.specifications.sizes).trim());
+    const handler = hasSizes
+        ? "event.stopPropagation(); PT.open(\'" + js(product.id) + "\')"
+        : "event.stopPropagation(); addCart(\'" + js(product.id) + "\', '" + js(product.supplier_id) + "\', '" + js(product.name) + "\', " + Number(PT.sale(product).now) + ", '" + js(product.image_url) + "\')";
 
     return `
         <div class="product"
@@ -3857,7 +3854,7 @@ function renderProductCard(product, status) {
                 <div class="product-card-footer">
                     ${PT.price(product)}
                     ${Number(product.stock) > 0
-                        ? `<button onclick="${esc(handler)}">Add to Cart</button>`
+                        ? `<button onclick="${esc(handler)}">${hasSizes ? "Choose size" : "Add to Cart"}</button>`
                         : '<button type="button" disabled style="background:#777;cursor:not-allowed;">Out of stock</button>'}
                     ${Number(product.stock) <= 0 ? '<p style="margin:6px 0 0;color:#a00;font-size:12px;font-weight:700;">Currently unavailable</p>' : ''}
                 </div>
