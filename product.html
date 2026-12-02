@@ -1196,7 +1196,7 @@ function openLightbox(product, photos, start) {
 function availableProductSizes(product) {
     const specs = product && product.specifications && typeof product.specifications === "object" ? product.specifications : {};
     const raw = specs.sizes;
-    const values = Array.isArray(raw) ? raw : String(raw || "").split(/[,;\\n]+/);
+    const values = Array.isArray(raw) ? raw : String(raw || "").split(/[,;]+/);
     return values.map(function(value) { return String(value || "").trim(); }).filter(function(value, index, all) {
         return value && all.findIndex(function(other) { return other.toLowerCase() === value.toLowerCase(); }) === index;
     });
@@ -1784,7 +1784,7 @@ async function loadSimilar(product) {
                     ${similarSupplierMarkup(p)}
                     <span data-rating-for="${esc(p.id)}"></span>
                     ${PT.price(p)}
-                    <button type="button" class="mc-add" data-add="${esc(p.id)}">Add to Cart</button>
+                    <button type="button" class="mc-add" data-add="${esc(p.id)}">${availableProductSizes(p).length ? "Choose size" : "Add to Cart"}</button>
                 </div>
             </div>`;
     }).join("");
@@ -1803,7 +1803,10 @@ document.getElementById("more-grid").addEventListener("click", function (e) {
 
     if (add) {
         const product = similarById[add.getAttribute("data-add")];
-        if (product) { addProductToCart(product, 1); }
+        if (product) {
+            if (availableProductSizes(product).length) { window.location.href = "product.html?id=" + encodeURIComponent(product.id); return; }
+            addProductToCart(product, 1);
+        }
         return;
     }
 
@@ -1851,7 +1854,7 @@ async function loadRelated(productId) {
                     ${similarSupplierMarkup(p)}
                     <span data-rating-for="${esc(p.id)}"></span>
                     ${PT.price(p)}
-                    <button type="button" class="mc-add" data-add="${esc(p.id)}">Add to Cart</button>
+                    <button type="button" class="mc-add" data-add="${esc(p.id)}">${availableProductSizes(p).length ? "Choose size" : "Add to Cart"}</button>
                 </div>
             </div>`;
     }).join("");
@@ -1869,7 +1872,10 @@ document.getElementById("related-grid").addEventListener("click", function (e) {
 
     if (add) {
         const product = relatedById[add.getAttribute("data-add")];
-        if (product) { addProductToCart(product, 1); }
+        if (product) {
+            if (availableProductSizes(product).length) { window.location.href = "product.html?id=" + encodeURIComponent(product.id); return; }
+            addProductToCart(product, 1);
+        }
         return;
     }
 
