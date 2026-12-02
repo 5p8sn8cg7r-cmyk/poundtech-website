@@ -2954,6 +2954,7 @@ function renderCart() {
                     " title="View product details">
                         ${esc(item.name)}
                     </h3>
+                    ${(item.selected_size || item.colour) ? '<p style="margin:0 0 9px;color:#555;font-size:13px;">' + (item.selected_size ? "Size: " + esc(item.selected_size) : "") + (item.selected_size && item.colour ? " · " : "") + (item.colour ? "Colour: " + esc(item.colour) : "") + '</p>' : ""}
                     <button onclick="openCartProduct('${esc(item.product_id)}')" style="display:block;margin:-2px 0 10px;padding:0;border:0;background:none;color:#c00;font-size:12px;font-weight:700;cursor:pointer;">View product details →</button>
 
                     <p style="
@@ -3217,7 +3218,7 @@ async function loadCartRecommendations(cart) {
                             ${sale.priced ? '<span style="display:inline-block;margin-top:7px;padding:3px 6px;background:#fff0f0;color:#c00;border-radius:4px;font-size:10px;font-weight:bold;">SPECIAL OFFER</span>' : '<span style="display:block;height:19px;"></span>'}
                             <p style="font-size:12px;font-weight:600;line-height:1.35;margin:5px 0;min-height:33px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(p.name)}</p>
                             <p style="font-size:14px;font-weight:bold;margin:0 0 9px;">${PT.money(sale.now)}</p>
-                            <button type="button" data-cart-rec-add="${esc(p.id)}" style="width:100%;padding:9px 5px;background:#111;color:#fff;border:0;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">Add</button>
+                            <button type="button" data-cart-rec-add="${esc(p.id)}" style="width:100%;padding:9px 5px;background:#111;color:#fff;border:0;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">${p.specifications && p.specifications.sizes && String(p.specifications.sizes).trim() ? "Choose size" : "Add"}</button>
                         </div>
                     `;
                 }).join("")}
@@ -3232,6 +3233,10 @@ async function loadCartRecommendations(cart) {
         const product = cartRecommendationProducts[button.getAttribute("data-cart-rec-add")];
         if (!product) return;
 
+        if (product.specifications && product.specifications.sizes && String(product.specifications.sizes).trim()) {
+            openCartProduct(product.id);
+            return;
+        }
         addCart(product.id, product.supplier_id, product.name, PT.sale(product).now, product.image_url || "");
         renderCart();
     };
@@ -3401,6 +3406,7 @@ async function renderCheckout() {
         checkoutItems.innerHTML += `
             <div style="padding:12px 0;border-bottom:1px solid #ddd;">
                 <strong>${esc(item.name)}</strong>
+                ${(item.selected_size || item.colour) ? '<p style="margin:4px 0;color:#555;font-size:13px;">' + (item.selected_size ? "Size: " + esc(item.selected_size) : "") + (item.selected_size && item.colour ? " · " : "") + (item.colour ? "Colour: " + esc(item.colour) : "") + '</p>' : ""}
                 <p>${PT.money(item.price)} × ${quantity} = ${PT.money(itemTotal)}</p>
             </div>
         `;
@@ -3581,7 +3587,8 @@ async function placeOrder() {
         items_input: cart.map(function(item) {
             return {
                 product_id: item.product_id,
-                quantity: item.quantity || 1
+                quantity: item.quantity || 1,
+                selected_size: item.selected_size || null
             };
         }),
         delivery_choices_input: deliveryChoices,
