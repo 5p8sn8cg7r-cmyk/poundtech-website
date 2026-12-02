@@ -145,7 +145,7 @@ async function buyAgain(orderId, button) {
     try {
         const { data: items, error: itemError } = await supabaseClient
             .from("order_items")
-            .select("product_id, quantity")
+            .select("product_id, quantity, selected_size")
             .eq("order_id", orderId);
 
         if (itemError) throw itemError;
@@ -178,8 +178,16 @@ async function buyAgain(orderId, button) {
                 return;
             }
 
+            const availableSizes = product.specifications && product.specifications.sizes
+                ? (Array.isArray(product.specifications.sizes) ? product.specifications.sizes : String(product.specifications.sizes).split(/[,;]+/)).map(function (v) { return String(v).trim(); }).filter(Boolean)
+                : [];
+            const selectedSize = String(item.selected_size || "").trim();
+            if (availableSizes.length && !availableSizes.some(function (v) { return v.toLowerCase() === selectedSize.toLowerCase(); })) {
+                unavailable++;
+                return;
+            }
             const quantity = Math.min(Math.max(1, Number(item.quantity) || 1), stock);
-            const existing = cart.find(function (row) { return String(row.product_id) === String(product.id); });
+            const existing = cart.find(function (row) { return String(row.product_id) === String(product.id) && String(row.selected_size || "") === selectedSize; });
             if (existing) {
                 existing.quantity = Math.min((Number(existing.quantity) || 1) + quantity, stock);
                 existing.price = PT.sale(product).now;
@@ -191,6 +199,7 @@ async function buyAgain(orderId, button) {
                     product_id: product.id,
                     supplier_id: product.supplier_id,
                     name: product.name,
+                    selected_size: selectedSize,
                     price: PT.sale(product).now,
                     quantity: quantity,
                     image_url: product.image_url || ""
