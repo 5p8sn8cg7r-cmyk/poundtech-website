@@ -2921,6 +2921,7 @@ function supplierOrderHTML(o) {
                 <h4>Your products</h4>
                 ${o.items.map(function(i) {
                     return `<div class="od-line"><strong>${esc(i.product_name)}</strong><br>
+                            ${i.selected_size ? '<strong>Size:</strong> ' + esc(i.selected_size) + '<br>' : ""}
                             Quantity: ${esc(i.quantity)} &middot; R${esc(i.price)} each</div>`;
                 }).join("")}
 
