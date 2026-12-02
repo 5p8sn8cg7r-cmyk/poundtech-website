@@ -1539,6 +1539,7 @@ function adminOrderHTML(x) {
 
     const productsHTML = items.map(function(item) {
         return `<div class="od-line"><strong>${esc(item.name)}</strong><br>
+                ${item.selected_size ? '<strong>Size:</strong> ' + esc(item.selected_size) + '<br>' : ""}
                 Quantity: ${esc(item.quantity || 1)} &middot; R${esc(item.price)}</div>`;
     }).join("");
 
