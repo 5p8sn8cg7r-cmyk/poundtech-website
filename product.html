@@ -139,7 +139,7 @@
 .purchase-actions #add-cart-btn,.purchase-actions #buy-now-btn { width:100%; min-height:48px; font-weight:800; }
 .pt-sticky-purchase { display:none; }
 
-.pt-colour-picker{margin:18px 0;padding:15px;border:1px solid #e5e5e5;border-radius:11px;background:#fff}.pt-colour-picker>strong{display:block;margin-bottom:10px}.pt-colour-options{display:flex;flex-wrap:wrap;gap:8px}.pt-colour-option{background:#fff;color:#222;border:1px solid #ccc;border-radius:999px;padding:9px 14px;font-size:14px;cursor:pointer}.pt-colour-option.selected{background:#171717;color:#fff;border-color:#171717;box-shadow:0 0 0 2px rgba(208,0,0,.18)}#pt-selected-colour{font-size:12px;color:#666;margin:10px 0 0}
+.pt-colour-picker,.pt-size-picker{margin:18px 0;padding:15px;border:1px solid #e5e5e5;border-radius:11px;background:#fff}.pt-colour-picker>strong,.pt-size-picker>strong{display:block;margin-bottom:10px}.pt-colour-options,.pt-size-options{display:flex;flex-wrap:wrap;gap:8px}.pt-colour-option,.pt-size-option{background:#fff;color:#222;border:1px solid #ccc;border-radius:999px;padding:9px 14px;font-size:14px;cursor:pointer}.pt-colour-option.selected,.pt-size-option.selected{background:#171717;color:#fff;border-color:#171717;box-shadow:0 0 0 2px rgba(208,0,0,.18)}#pt-selected-colour,#pt-selected-size{font-size:12px;color:#666;margin:10px 0 0}.pt-size-picker .pt-required{color:#c00000;font-size:11px;font-weight:800;margin-left:6px;text-transform:uppercase;letter-spacing:.04em}
 .product-specifications { margin:22px 0 16px; padding:18px; border:1px solid #e7e7e7; border-radius:10px; background:#fff; }
 .product-specifications h2 { margin:0 0 12px; font-size:19px; }
 .product-spec-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px; }
@@ -1193,6 +1193,15 @@ function openLightbox(product, photos, start) {
 }
 
 
+function availableProductSizes(product) {
+    const specs = product && product.specifications && typeof product.specifications === "object" ? product.specifications : {};
+    const raw = specs.sizes;
+    const values = Array.isArray(raw) ? raw : String(raw || "").split(/[,;\\n]+/);
+    return values.map(function(value) { return String(value || "").trim(); }).filter(function(value, index, all) {
+        return value && all.findIndex(function(other) { return other.toLowerCase() === value.toLowerCase(); }) === index;
+    });
+}
+
 function productSpecificationsHtml(product) {
     const specs = product && product.specifications && typeof product.specifications === "object"
         ? product.specifications : {};
@@ -1259,6 +1268,16 @@ function renderProduct(product) {
                             ${product.available_colours.map(function (colour, index) { return '<button type="button" class="pt-colour-option' + (index === 0 ? ' selected' : '') + '" data-colour="' + esc(colour) + '">' + esc(colour) + '</button>'; }).join("")}
                         </div>
                         <p id="pt-selected-colour">Selected: ${esc(product.available_colours[0])}</p>
+                    </div>
+                ` : ""}
+
+                ${availableProductSizes(product).length ? `
+                    <div class="pt-size-picker">
+                        <strong>Choose a size <span class="pt-required">Required</span></strong>
+                        <div class="pt-size-options">
+                            ${availableProductSizes(product).map(function (size) { return '<button type="button" class="pt-size-option" data-size="' + esc(size) + '">' + esc(size) + '</button>'; }).join("")}
+                        </div>
+                        <p id="pt-selected-size">Please select a size</p>
                     </div>
                 ` : ""}
 
@@ -1356,26 +1375,48 @@ function selectedProductColour() {
 
 document.addEventListener("click", function (event) {
     const option = event.target.closest(".pt-colour-option");
-    if (!option) return;
-    document.querySelectorAll(".pt-colour-option").forEach(function (button) { button.classList.remove("selected"); });
-    option.classList.add("selected");
-    const label = document.getElementById("pt-selected-colour");
-    if (label) label.textContent = "Selected: " + option.getAttribute("data-colour");
+    if (option) {
+        document.querySelectorAll(".pt-colour-option").forEach(function (button) { button.classList.remove("selected"); });
+        option.classList.add("selected");
+        const label = document.getElementById("pt-selected-colour");
+        if (label) label.textContent = "Selected: " + option.getAttribute("data-colour");
+        return;
+    }
+    const sizeOption = event.target.closest(".pt-size-option");
+    if (!sizeOption) return;
+    document.querySelectorAll(".pt-size-option").forEach(function (button) { button.classList.remove("selected"); });
+    sizeOption.classList.add("selected");
+    const sizeLabel = document.getElementById("pt-selected-size");
+    if (sizeLabel) sizeLabel.textContent = "Selected: " + sizeOption.getAttribute("data-size");
 });
 
+function selectedProductSize() {
+    const selected = document.querySelector(".pt-size-option.selected");
+    return selected ? selected.getAttribute("data-size") : "";
+}
+
 function addToCart() {
-    addProductToCart(currentProduct, selectedQuantity, selectedProductColour());
+    addProductToCart(currentProduct, selectedQuantity, selectedProductColour(), selectedProductSize());
 }
 
 
 // Adds the item and goes straight to checkout.
 function buyNow() {
-    addProductToCart(currentProduct, selectedQuantity, selectedProductColour());
-    window.location.href = "/?checkout=1";
+    if (addProductToCart(currentProduct, selectedQuantity, selectedProductColour(), selectedProductSize())) {
+        window.location.href = "/?checkout=1";
+    }
 }
 
 
-function addProductToCart(product, quantity, colour) {
+function addProductToCart(product, quantity, colour, size) {
+
+    const availableSizes = availableProductSizes(product);
+    if (availableSizes.length && !availableSizes.some(function(value) { return value.toLowerCase() === String(size || "").toLowerCase(); })) {
+        PT.toast("Please choose an available size first");
+        const picker = document.querySelector(".pt-size-picker");
+        if (picker) picker.scrollIntoView({ behavior: "smooth", block: "center" });
+        return false;
+    }
 
     let cart = [];
 
@@ -1385,7 +1426,7 @@ function addProductToCart(product, quantity, colour) {
         cart = [];
     }
 
-    const existing = cart.find(function (item) { return item.product_id === product.id && (item.colour || "") === (colour || ""); });
+    const existing = cart.find(function (item) { return item.product_id === product.id && (item.colour || "") === (colour || "") && (item.selected_size || "") === (size || ""); });
 
     if (existing) {
         existing.quantity = Number(existing.quantity || 1) + quantity;
@@ -1395,6 +1436,7 @@ function addProductToCart(product, quantity, colour) {
             supplier_id: product.supplier_id,
             name: product.name,
             colour: colour || "",
+            selected_size: size || "",
             price: PT.sale(product).now,
             quantity: quantity,
             image_url: product.image_url || ""
@@ -1403,7 +1445,8 @@ function addProductToCart(product, quantity, colour) {
 
     localStorage.setItem("poundtechCart", JSON.stringify(cart));
 
-    PT.toast(product.name + " added to cart");
+    PT.toast(product.name + (size ? " (" + size + ")" : "") + " added to cart");
+    return true;
 }
 
 
