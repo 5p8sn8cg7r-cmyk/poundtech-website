@@ -3925,24 +3925,51 @@ function renderProductCard(product, status) {
 }
 
 async function loadSponsoredProducts() {
-
     const section = document.getElementById("sponsored-section");
     const rail = document.getElementById("sponsored-rail");
+    if (!section || !rail) return;
 
-    const { data: products, error } = await supabaseClient.rpc("get_sponsored_products");
+    // Paid sponsored listings are shown first. If there are none, showcase
+    // available products from PoundTech Auto Parts rather than leaving the rail empty.
+    const { data: sponsored, error: sponsoredError } = await supabaseClient.rpc("get_sponsored_products");
+    if (sponsoredError) console.warn("Sponsored products could not be loaded:", sponsoredError);
 
-    if (error || !products || products.length === 0) {
-        rail.innerHTML = '<p class="pt-section-fallback">Supplier-sponsored products will appear here when available.</p>';
+    let products = Array.isArray(sponsored) ? sponsored : [];
+    let isFallback = false;
+
+    if (!products.length) {
+        const { data, error } = await supabaseClient
+            .from("products")
+            .select("*")
+            .eq("supplier_id", "89951c58-f2e9-4280-92ec-4f739b6bb63d")
+            .eq("status", "Active")
+            .eq("listing_review", "approved")
+            .gt("stock", 0)
+            .order("created_at", { ascending: false })
+            .limit(8);
+
+        if (error) {
+            console.error("Featured supplier products could not be loaded:", error);
+            rail.innerHTML = '<p class="pt-section-fallback">Supplier products are temporarily unavailable. Please check back shortly.</p>';
+            return;
+        }
+        products = Array.isArray(data) ? data : [];
+        isFallback = true;
+    }
+
+    if (!products.length) {
+        rail.innerHTML = '<p class="pt-section-fallback">New supplier features will appear here soon.</p>';
         return;
     }
 
     rail.innerHTML = products.map(function(product) {
         PT.stash(product);
+        const paidPlacement = !isFallback && product.sponsored === true;
         return `
             <div class="sponsor-card" onclick="PT.open('${esc(product.id)}')">
                 <div class="sponsor-image">
                     ${product.image_url ? PT.img(product.image_url, product.name) : ""}
-                    <span class="sponsor-tag">Sponsored</span>
+                    <span class="sponsor-tag">${paidPlacement ? "Sponsored" : "Supplier pick"}</span>
                 </div>
                 <div class="sponsor-body">
                     <h4>${esc(product.name)}</h4>
@@ -3962,21 +3989,82 @@ async function loadBusinessPartners() {
     const grid = document.getElementById("business-partners-grid");
     if (!section || !grid) return;
 
-    const { data: suppliers, error } = await supabaseClient.rpc("get_featured_business_suppliers");
-    if (error || !Array.isArray(suppliers) || suppliers.length === 0) {
-        grid.innerHTML = '<p class="pt-section-fallback">Featured business partners will appear here as businesses join the programme.</p>';
+    // Keep the paid Business Partner programme first, then fill the remaining
+    // space with selected, approved real businesses (never demo/test profiles).
+    const { data: paidSuppliers, error: paidError } = await supabaseClient.rpc("get_featured_business_suppliers");
+    if (paidError) console.warn("Paid business partners could not be loaded:", paidError);
+
+    const supplierCards = (Array.isArray(paidSuppliers) ? paidSuppliers : []).map(function(supplier) {
+        return {
+            id: supplier.id,
+            name: supplier.business_name,
+            type: supplier.business_type || "Automotive supplier",
+            location: supplier.address || "",
+            href: "supplier-store.html?id=" + encodeURIComponent(supplier.id),
+            tag: "POUNDTECH BUSINESS PARTNER",
+            verified: supplier.verified === true
+        };
+    });
+
+    const selectedSupplierIds = ["89951c58-f2e9-4280-92ec-4f739b6bb63d"];
+    const selectedMechanicIds = ["fc4042a7-0a75-44db-a973-f6957b8c27a7"];
+
+    const [supplierRes, mechanicRes] = await Promise.all([
+        supabaseClient.from("suppliers")
+            .select("id,business_name,business_type,address,verified,status")
+            .in("id", selectedSupplierIds)
+            .eq("status", "Approved"),
+        supabaseClient.from("mechanics")
+            .select("id,business_name,business_type,service_area,verified,is_demo,status")
+            .in("id", selectedMechanicIds)
+            .eq("status", "Approved")
+            .eq("is_demo", false)
+    ]);
+
+    if (supplierRes.error) console.warn("Selected supplier profiles could not be loaded:", supplierRes.error);
+    if (mechanicRes.error) console.warn("Selected service partners could not be loaded:", mechanicRes.error);
+
+    const knownIds = new Set(supplierCards.map(card => card.id));
+    (supplierRes.data || []).forEach(function(supplier) {
+        if (knownIds.has(supplier.id)) return;
+        supplierCards.push({
+            id: supplier.id,
+            name: supplier.business_name,
+            type: supplier.business_type || "Automotive supplier",
+            location: supplier.address || "",
+            href: "supplier-store.html?id=" + encodeURIComponent(supplier.id),
+            tag: "FEATURED SUPPLIER",
+            verified: supplier.verified === true
+        });
+        knownIds.add(supplier.id);
+    });
+
+    const serviceCards = (mechanicRes.data || []).map(function(business) {
+        return {
+            id: business.id,
+            name: business.business_name,
+            type: business.business_type === "panel_beater" ? "Panel beating & spray painting" : "Automotive services",
+            location: business.service_area || "",
+            href: "mechanic-profile.html?id=" + encodeURIComponent(business.id),
+            tag: "FEATURED SERVICE PARTNER",
+            verified: business.verified === true
+        };
+    });
+
+    const cards = supplierCards.concat(serviceCards).slice(0, 8);
+    if (!cards.length) {
+        grid.innerHTML = '<p class="pt-section-fallback">Featured automotive businesses will appear here as more partners join.</p>';
         return;
     }
 
-    grid.innerHTML = suppliers.map(function(supplier) {
-        const location = String(supplier.address || "").trim();
+    grid.innerHTML = cards.map(function(card) {
         return `
-            <a class="business-partner-card" href="supplier-store.html?id=${encodeURIComponent(supplier.id)}">
-                <span class="business-partner-tag">POUNDTECH BUSINESS PARTNER</span>
-                <h3>${esc(supplier.business_name || "Automotive supplier")}</h3>
-                <p class="business-partner-type">${esc(supplier.business_type || "Automotive business")}</p>
-                ${location ? '<p class="business-partner-location">' + esc(location) + '</p>' : ""}
-                <span class="business-partner-link">Visit supplier store →</span>
+            <a class="business-partner-card" href="${esc(card.href)}">
+                <span class="business-partner-tag">${esc(card.tag)}</span>
+                <h3>${esc(card.name || "Automotive business")}</h3>
+                <p class="business-partner-type">${esc(card.type)}</p>
+                ${card.location ? '<p class="business-partner-location">' + esc(card.location) + '</p>' : ""}
+                ${card.verified ? '<span class="business-partner-link">Verified by PoundTech</span>' : '<span class="business-partner-link">View business →</span>'}
             </a>
         `;
     }).join("");
