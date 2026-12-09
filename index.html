@@ -3880,7 +3880,7 @@ async function loadSponsoredProducts() {
     const { data: products, error } = await supabaseClient.rpc("get_sponsored_products");
 
     if (error || !products || products.length === 0) {
-        section.style.display = "none";
+        rail.innerHTML = '<p class="pt-section-fallback">Supplier-sponsored products will appear here when available.</p>';
         return;
     }
 
@@ -3912,7 +3912,7 @@ async function loadBusinessPartners() {
 
     const { data: suppliers, error } = await supabaseClient.rpc("get_featured_business_suppliers");
     if (error || !Array.isArray(suppliers) || suppliers.length === 0) {
-        section.style.display = "none";
+        grid.innerHTML = '<p class="pt-section-fallback">Featured business partners will appear here as businesses join the programme.</p>';
         return;
     }
 
@@ -3975,7 +3975,8 @@ async function loadProducts(append) {
 
     if (error) {
         console.error("PRODUCTS ERROR:", error);
-        if (!append) container.innerHTML = "<p>Unable to load products.</p>";
+        if (!append) container.innerHTML = '<p class="pt-section-fallback">We couldn’t load products right now. Please refresh or try again shortly.</p>';
+        container.setAttribute("aria-busy", "false");
         PRODUCT_LOADING = false;
         updateLoadMoreButton();
         return;
@@ -3984,9 +3985,10 @@ async function loadProducts(append) {
     if (!products || products.length === 0) {
         if (!append) {
             container.innerHTML = activeFilter
-                ? "<p>No products found in <strong>" + esc(activeFilter.title) + "</strong> yet.</p>"
-                : "<p>No products available yet.</p>";
+                ? '<p class="pt-section-fallback">No products found in <strong>' + esc(activeFilter.title) + '</strong> yet. Try another category.</p>'
+                : '<p class="pt-section-fallback">New products are being added. Please check back soon.</p>';
         }
+        container.setAttribute("aria-busy", "false");
         PRODUCT_HAS_MORE = false;
         PRODUCT_LOADING = false;
         updateLoadMoreButton();
@@ -4005,6 +4007,7 @@ async function loadProducts(append) {
     }
 
     PRODUCT_LOADING = false;
+    container.setAttribute("aria-busy", "false");
     await renderLoaded();
     updateLoadMoreButton();
 }
@@ -4082,19 +4085,19 @@ function updateProductFilterOptions() {
         { id: "filter-condition", key: "condition", selected: selectedProductCondition, placeholder: "Any condition" },
         { id: "filter-volume", key: "volume", selected: selectedProductVolume, placeholder: "Any volume" }
     ];
+    let hasAnyFilterData = false;
     definitions.forEach(function(def) {
         const select = document.getElementById(def.id);
         if (!select) return;
         const values = [...new Set(loadedProducts.map(function(p){ return productSpecValue(p, def.key); }).filter(Boolean))];
+        if (values.length) hasAnyFilterData = true;
         values.sort(function(a,b){ return a.localeCompare(b, undefined, {numeric:true, sensitivity:"base"}); });
         select.innerHTML = '<option value="">' + def.placeholder + '</option>' +
             values.map(function(value){ return '<option value="' + esc(value) + '">' + esc(value) + '</option>'; }).join("");
         select.value = values.includes(def.selected) ? def.selected : "";
     });
-    const note = document.querySelector(".product-filter-note");
-    if (note) {
-        note.textContent = "Choose from the available options. More choices appear automatically as additional products load.";
-    }
+    const panel = document.getElementById("product-filter-panel");
+    if (panel) panel.hidden = !hasAnyFilterData;
 }
 function clearProductFilters() {
     selectedProductBrand = "";
