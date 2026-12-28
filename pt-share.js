@@ -232,10 +232,15 @@
         (Array.isArray(items) ? items : [items]).forEach(function (p) { if (p && p.id) { stash[p.id] = p; } });
     };
 
-    PT.open = function (id) {
+    // Cache product details for a fast first paint when a normal product link is followed.
+    PT.prepareOpen = function (id) {
         try {
             if (stash[id]) { sessionStorage.setItem("ptProduct:" + id, JSON.stringify({ t: Date.now(), p: stash[id] })); }
         } catch (e) { /* storage blocked */ }
+    };
+
+    PT.open = function (id) {
+        PT.prepareOpen(id);
         window.location.href = "product.html?id=" + encodeURIComponent(id);
     };
 
