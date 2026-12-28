@@ -504,6 +504,10 @@ async function registerSupplier() {
         return;
     }
 
+    if (typeof window.ptTrackMetaEvent === "function") {
+        window.ptTrackMetaEvent("Lead", { content_name: "Supplier application" }, "supplier-application-" + appId);
+    }
+
     document.getElementById("application-form").innerHTML = `
         <div class="done">
             <div class="tick">✓</div>
