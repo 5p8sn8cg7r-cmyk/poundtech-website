@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customer Reviews | PoundTech Admin</title>
+<link rel="icon" href="/favicon.ico">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f5;font-family:Arial,sans-serif;color:#222}header{background:#111;color:#fff;padding:20px;text-align:center}header span{color:#e00000}.nav{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:12px}.nav a{color:#ddd;text-decoration:none;font-size:14px}.wrap{max-width:1000px;margin:30px auto;padding:0 16px}.panel,.review-card{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:20px;margin-bottom:18px}.panel h2{margin:0 0 15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:block;font-size:13px;font-weight:bold;margin:12px 0 5px}input,select,textarea{width:100%;padding:12px;border:1px solid #ccc;border-radius:7px;font:inherit}textarea{min-height:120px;resize:vertical}.wide{grid-column:1/-1}.check{display:flex;gap:10px;align-items:center;margin-top:14px}.check input{width:auto}.btn{border:0;border-radius:7px;padding:11px 17px;font-weight:bold;cursor:pointer;background:#e00000;color:#fff}.btn:disabled{opacity:.5;cursor:wait}.btn.dark{background:#222}.btn.reject{background:#777}.muted{color:#666;font-size:13px}.message{margin-top:12px;font-size:14px}.stars{color:#e5a000;letter-spacing:2px}.review-card p{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;gap:8px;margin-top:12px}.tag{display:inline-block;background:#f1f1f1;border-radius:99px;padding:4px 9px;font-size:12px;color:#555}.empty{padding:20px;background:#fff;border-radius:10px;color:#666}@media(max-width:640px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.panel,.review-card{padding:15px}}
+</style></head>
+<body>
+<header><h2>POUND<span>TECH</span> ADMIN</h2><div class="nav"><a href="admin.html">Dashboard</a><a href="admin-mechanics.html">Mechanics</a><a href="admin-suppliers.html">Suppliers</a><a href="admin-reviews.html">Customer Reviews</a></div></header>
+<main class="wrap">
+<h1>Customer reviews</h1><p class="muted">Add customer feedback that was already sent to PoundTech, or moderate reviews submitted through verified order links.</p>
+<section class="panel">
+<h2>Add a customer review</h2>
+<form id="add-form">
+<div class="grid">
+<div><label for="reviewer">Reviewer name (first name + initial)</label><input id="reviewer" maxlength="80" placeholder="e.g. Thabo M." required></div>
+<div><label for="product">Product</label><select id="product"><option value="">Store-wide testimonial</option></select></div>
+<div><label for="rating">Rating</label><select id="rating" required><option value="">Choose rating</option><option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option></select></div>
+<div><label for="source">Received via</label><select id="source" required><option value="whatsapp">WhatsApp</option><option value="facebook">Facebook</option><option value="email">Email</option></select></div>
+<div><label for="received">Date received</label><input id="received" type="date" required></div>
+<div class="wide"><label for="body">Customer's exact words</label><textarea id="body" maxlength="3000" required placeholder="Paste the customer's exact message. Do not rewrite it."></textarea></div>
+</div>
+<label class="check"><input id="consent" type="checkbox" required><span>Customer agreed to be quoted and have this review published.</span></label>
+<button class="btn" type="submit" id="add-btn">Save as pending</button><div id="form-message" class="message" role="status"></div>
+</form></section>
+<section><h2>Pending reviews</h2><div id="pending">Loading pending reviews…</div></section>
+</main>
+<script>
+const SUPABASE_URL="https://uezacbssvvvtlosnaroh.supabase.co";
+const SUPABASE_KEY="sb_publishable_Abl4zMUx_hMAsk6gjk6oGw_ak7ybUJQ";
+const ADMIN_UID="dd66c237-95cb-44c8-a43a-be823026fba8";
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sourceLabel={whatsapp:"via WhatsApp",facebook:"via Facebook",email:"via Email",verified_purchase:"Verified purchase"};
+async function guard(){const {data:{user},error}=await db.auth.getUser();if(error||!user){location.href="admin.html";return false}if(user.id!==ADMIN_UID){alert("You do not have permission to access this page.");await db.auth.signOut();location.href="admin.html";return false}return true}
+async function loadProducts(){const {data,error}=await db.from("products").select("id,name").eq("status","Active").order("name").limit(1500);if(error){console.error(error);return}$("product").innerHTML='<option value="">Store-wide testimonial</option>'+(data||[]).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("")}
+async function loadPending(){const box=$("pending");const {data,error}=await db.from("reviews").select("id,product_id,reviewer_name,rating,body,source,created_at,received_at,consent_confirmed").eq("status","pending").order("created_at",{ascending:false}).limit(100);if(error){box.textContent="Could not load pending reviews: "+error.message;return}if(!data?.length){box.innerHTML='<div class="empty">No reviews are waiting for approval.</div>';return}
+const ids=[...new Set(data.map(r=>r.product_id).filter(Boolean))];let names={};if(ids.length){const p=await db.from("products").select("id,name").in("id",ids);(p.data||[]).forEach(x=>names[x.id]=x.name)}
+box.innerHTML=data.map(r=>'<article class="review-card"><div><strong>'+esc(r.reviewer_name)+'</strong> <span class="stars">'+("★".repeat(r.rating))+'</span></div><div class="muted">'+esc(r.product_id?(names[r.product_id]||"Product"):"Store-wide testimonial")+' · '+esc(sourceLabel[r.source]||r.source)+' · Received '+esc(r.received_at?new Date(r.received_at).toLocaleDateString("en-ZA"):"—")+'</div><p>'+esc(r.body)+'</p><div class="muted">Consent confirmed: '+(r.consent_confirmed?"Yes":"No")+'</div><div class="actions"><button class="btn" data-action="approved" data-id="'+esc(r.id)+'">Approve</button><button class="btn reject" data-action="rejected" data-id="'+esc(r.id)+'">Reject</button></div></article>').join("")}
+$("add-form").addEventListener("submit",async e=>{e.preventDefault();$("add-btn").disabled=true;$("form-message").textContent="Saving…";
+const row={product_id:$("product").value||null,reviewer_name:$("reviewer").value.trim(),rating:Number($("rating").value),body:$("body").value.trim(),source:$("source").value,status:"pending",received_at:new Date($("received").value+"T12:00:00+02:00").toISOString(),consent_confirmed:$("consent").checked};
+const {error}=await db.from("reviews").insert(row);$("add-btn").disabled=false;if(error){$("form-message").textContent="Could not save review: "+error.message;return}
+$("form-message").textContent="Saved as pending. It will not appear publicly until approved.";$("body").value="";$("consent").checked=false;$("reviewer").value="";$("rating").value="";await loadPending()});
+$("pending").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const status=b.dataset.action;if(!confirm(status==="approved"?"Publish this review?":"Reject this review?"))return;b.disabled=true;const {error}=await db.from("reviews").update({status}).eq("id",b.dataset.id).eq("status","pending");if(error){alert("Update failed: "+error.message);b.disabled=false;return}await loadPending()});
+(async()=>{if(await guard()){await loadProducts();await loadPending()}})();
+</script></body></html>
