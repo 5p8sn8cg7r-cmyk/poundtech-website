@@ -143,6 +143,16 @@ async function check() {
         const current = await status();
 
         if (current === "Paid") {
+            // Record Purchase only after the server confirms this order is paid.
+            // The order number is the event ID and local guard to avoid repeat purchases on refresh.
+            try {
+                const purchaseKey = "pt_meta_purchase_sent_" + orderNumber;
+                if (!localStorage.getItem(purchaseKey) && typeof window.ptTrackMetaEvent === "function") {
+                    if (window.ptTrackMetaEvent("Purchase", { currency: "ZAR" }, "purchase-" + orderNumber)) {
+                        localStorage.setItem(purchaseKey, "1");
+                    }
+                }
+            } catch (e) { /* tracking must never interrupt order confirmation */ }
             try { localStorage.removeItem("poundtechCart"); } catch (e) { /* ignore */ }
             const estimate = await deliveryEstimateHtml();
             show('<h1>Payment received</h1><p>Thank you. Your PoundTech order is confirmed and the supplier has been notified.</p>' +
@@ -169,5 +179,6 @@ check();
 
 </script>
 
+<script src="/pt-privacy.js?v=1" defer></script>
 </body>
 </html>
