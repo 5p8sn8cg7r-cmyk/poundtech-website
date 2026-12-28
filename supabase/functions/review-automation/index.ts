@@ -59,13 +59,20 @@ Deno.serve(async (req: Request) => {
     .from("order_deliveries")
     .select("order_id,status")
     .in("status", ["Delivered", "delivered", "Completed", "completed"]);
+  const { data: supplierStatusRows, error: supplierStatusError } = await admin
+    .from("supplier_order_statuses")
+    .select("order_id,status")
+    .in("status", ["Delivered", "delivered", "Completed", "completed"]);
 
-  if (deliveryError) {
-    console.error("Review automation delivery lookup failed", deliveryError.message);
+  if (deliveryError || supplierStatusError) {
+    console.error("Review automation delivery lookup failed", deliveryError?.message || supplierStatusError?.message);
     return json({ error: "Could not load delivery statuses" }, 500);
   }
 
-  const delivered = new Set((deliveredRows || []).map((r: any) => String(r.order_id)));
+  const delivered = new Set([
+    ...(deliveredRows || []).map((r: any) => String(r.order_id)),
+    ...(supplierStatusRows || []).map((r: any) => String(r.order_id))
+  ]);
   const eligible = (paidOrders || []).filter((o: any) =>
     new Date(o.paid_at).getTime() <= Date.parse(cutoff) || delivered.has(String(o.id))
   );
