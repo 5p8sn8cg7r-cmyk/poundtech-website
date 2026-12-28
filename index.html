@@ -2024,7 +2024,7 @@ Discover parts and accessories, book trusted automotive services, and connect wi
 <style>
 .sponsor-section{max-width:1200px;margin:0 auto;padding:0 20px;}
 .sponsor-rail{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 14px;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;}
-.sponsor-card{flex:0 0 220px;scroll-snap-align:start;background:#fff;border:1px solid #eee;border-radius:12px;overflow:hidden;cursor:pointer;position:relative;}
+.sponsor-card{flex:0 0 220px;scroll-snap-align:start;display:block;background:#fff;border:1px solid #eee;border-radius:12px;overflow:hidden;cursor:pointer;position:relative;color:inherit;text-decoration:none;}
 .sponsor-card .sponsor-image{width:100%;height:140px;background:#eee;overflow:hidden;}
 .sponsor-card .sponsor-image img{width:100%;height:100%;object-fit:cover;display:block;}
 .sponsor-tag{position:absolute;top:8px;left:8px;background:#111;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.02em;}
@@ -3992,8 +3992,9 @@ async function loadSponsoredProducts() {
     rail.innerHTML = products.map(function(product) {
         PT.stash(product);
         const paidPlacement = !isFallback && product.sponsored === true;
+        const productHref = "product.html?id=" + encodeURIComponent(product.id);
         return `
-            <div class="sponsor-card" onclick="PT.open('${esc(product.id)}')">
+            <a class="sponsor-card" href="${productHref}" onclick="PT.prepareOpen('${esc(product.id)}')">
                 <div class="sponsor-image">
                     ${product.image_url ? PT.img(product.image_url, product.name) : ""}
                     <span class="sponsor-tag">${paidPlacement ? "Sponsored" : "Supplier pick"}</span>
@@ -4002,7 +4003,7 @@ async function loadSponsoredProducts() {
                     <h4>${esc(product.name)}</h4>
                     <div class="sponsor-price">${PT.money(PT.sale(product).now)}</div>
                 </div>
-            </div>
+            </a>
         `;
     }).join("");
 
