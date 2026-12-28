@@ -57,12 +57,10 @@ Deno.serve(async (req: Request) => {
 
   const { data: deliveredRows, error: deliveryError } = await admin
     .from("order_deliveries")
-    .select("order_id,status")
-    .in("status", ["Delivered", "delivered", "Completed", "completed"]);
+    .select("order_id,status");
   const { data: supplierStatusRows, error: supplierStatusError } = await admin
     .from("supplier_order_statuses")
-    .select("order_id,status")
-    .in("status", ["Delivered", "delivered", "Completed", "completed"]);
+    .select("order_id,status");
 
   if (deliveryError || supplierStatusError) {
     console.error("Review automation delivery lookup failed", deliveryError?.message || supplierStatusError?.message);
@@ -70,9 +68,10 @@ Deno.serve(async (req: Request) => {
   }
 
   const delivered = new Set([
-    ...(deliveredRows || []).map((r: any) => String(r.order_id)),
-    ...(supplierStatusRows || []).map((r: any) => String(r.order_id))
-  ]);
+    ...(deliveredRows || []),
+    ...(supplierStatusRows || [])
+  ].filter((r: any) => /delivered|completed/i.test(String(r.status || "")))
+   .map((r: any) => String(r.order_id)));
   const eligible = (paidOrders || []).filter((o: any) =>
     new Date(o.paid_at).getTime() <= Date.parse(cutoff) || delivered.has(String(o.id))
   );
