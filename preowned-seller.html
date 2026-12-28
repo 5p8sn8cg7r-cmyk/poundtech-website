@@ -242,6 +242,10 @@ registerForm.addEventListener("submit", async function(event) {
 
         if (signUpError) throw signUpError;
 
+        if (signUpData.user && typeof window.ptTrackMetaEvent === "function") {
+            window.ptTrackMetaEvent("CompleteRegistration", { content_name: "Private seller account" }, "private-seller-account-" + signUpData.user.id);
+        }
+
         if (!signUpData.session || !signUpData.user) {
             showMessage("Your account has been created. Please confirm your email using the link we sent you. Then return to this page, choose “I already have an account” and log in to submit your application.", "success");
             button.disabled = false;
@@ -304,6 +308,10 @@ async function submitSellerApplication(user, fullName, phone, file) {
         return;
     }
 
+    if (typeof window.ptTrackMetaEvent === "function") {
+        window.ptTrackMetaEvent("Lead", { content_name: "Private seller application" }, "private-seller-application-" + user.id);
+    }
+
     showMessage("Your private seller application has been submitted. PoundTech will review it and update your application status here.", "success");
     await showApplication(user);
 }
@@ -342,5 +350,6 @@ async function checkExistingSession() {
 checkExistingSession();
 </script>
 <script src="nav.js"></script>
+<script src="/pt-privacy.js?v=1" defer></script>
 </body>
 </html>
