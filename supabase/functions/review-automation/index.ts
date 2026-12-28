@@ -43,8 +43,9 @@ Deno.serve(async (req: Request) => {
   const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const { data: paidOrders, error: ordersError } = await admin
     .from("orders")
-    .select("id,order_number,customer_name,email,paid_at,payment_status")
+    .select("id,order_number,customer_name,email,paid_at,payment_status,created_at")
     .eq("payment_status", "Paid")
+    .gte("created_at", "2026-12-28T16:23:33.000Z")
     .not("paid_at", "is", null)
     .lte("paid_at", new Date().toISOString())
     .order("paid_at", { ascending: true })
