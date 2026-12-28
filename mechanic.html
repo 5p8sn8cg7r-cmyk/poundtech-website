@@ -650,6 +650,10 @@ document
     }
 
 
+    if (typeof window.ptTrackMetaEvent === "function") {
+        window.ptTrackMetaEvent("Lead", { content_name: "Service partner application" }, "service-application-" + appId);
+    }
+
     document
     .getElementById("mechanic-form")
     .style.display = "none";
