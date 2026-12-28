@@ -128,7 +128,18 @@ document.getElementById("request-form").addEventListener("submit",async function
     if(error)throw error;
     if(!data||!data.success)throw new Error(data&&data.message?data.message:"We couldn't submit your request.");
     success.innerHTML="<strong>Your request has been submitted.</strong><br>"+esc(data.message)+"<br><span>Your reference:</span><br><span class='request-code'>"+esc(data.request_code)+"</span><br>Save this reference. You can use it with your email address under Track my request.";
-    success.style.display="block";document.getElementById("track-email").value=payload.customer_email;document.getElementById("track-code").value=data.request_code;
+    success.style.display="block";
+    try {
+      if(typeof window.ptTrackMetaEvent==="function"){
+        window.ptTrackMetaEvent("Lead",{
+          content_name:"Part request",
+          content_category:payload.part_category,
+          vehicle_make:payload.vehicle_make,
+          vehicle_model:payload.vehicle_model
+        },"part-request-"+String(data.request_code));
+      }
+    }catch(trackError){/* analytics must never interrupt request submission */}
+    document.getElementById("track-email").value=payload.customer_email;document.getElementById("track-code").value=data.request_code;
     document.getElementById("request-form").reset();
   }catch(err){errorBox.textContent=err.message||"Something went wrong. Please try again.";errorBox.style.display="block"}
   finally{button.disabled=false;button.textContent="Submit part request"}
@@ -158,5 +169,6 @@ async function acceptQuote(id){
   document.getElementById("track-form").requestSubmit();
 }
 </script>
+<script src="/pt-privacy.js?v=1" defer></script>
 </body>
 </html>
