@@ -1459,6 +1459,22 @@ function addProductToCart(product, quantity, colour, size) {
 
     localStorage.setItem("poundtechCart", JSON.stringify(cart));
 
+    // Track the quantity just added, without allowing analytics to interrupt cart actions.
+    try {
+        if (typeof window.ptTrackMetaEvent === "function") {
+            const unitPrice = Number(PT.sale(product).now) || 0;
+            const addedQuantity = Math.max(1, Number(quantity) || 1);
+            window.ptTrackMetaEvent("AddToCart", {
+                content_ids: [String(product.id)],
+                content_name: product.name,
+                content_type: "product",
+                value: Math.round(unitPrice * addedQuantity * 100) / 100,
+                currency: "ZAR",
+                num_items: addedQuantity
+            });
+        }
+    } catch (e) { /* analytics must never interrupt cart actions */ }
+
     PT.toast(product.name + (size ? " (" + size + ")" : "") + " added to cart");
     return true;
 }
