@@ -1515,16 +1515,17 @@ async function loadReviews(product) {
 
     const result = await supabaseClient
         .from("product_reviews")
-        .select("id, user_id, reviewer_name, rating, title, body, verified_purchase, created_at, updated_at")
+        .select("id, product_id, order_number, customer_name, rating, review_text, created_at")
         .eq("product_id", product.id)
         .order("created_at", { ascending: false })
         .limit(200);
 
-    // Reviews not set up yet: leave the section out rather than show an error.
-    if (result.error) { console.error("REVIEWS:", result.error); return; }
+    if (result.error) {
+        console.error("REVIEWS:", result.error);
+        return;
+    }
 
     reviewList = result.data || [];
-
     renderReviews();
 }
 
@@ -1550,8 +1551,6 @@ function renderReviews() {
             : '<a href="#reviews" style="margin-left:0;">Be the first to review</a>';
     }
 
-    const mine = reviewUser ? reviewList.find(function (r) { return r.user_id === reviewUser.id; }) : null;
-
     let html = "";
 
     if (count) {
@@ -1568,13 +1567,10 @@ function renderReviews() {
 
         html += reviewList.slice(0, reviewsShown).map(function (r) {
             return '<div class="review">' +
-                '<div class="review-head">' + PT.stars(r.rating) + (r.title ? '<span class="review-title">' + esc(r.title) + '</span>' : "") + '</div>' +
-                '<div class="review-meta">' + esc(r.reviewer_name) + " &middot; " + esc(reviewDate(r.created_at)) +
-                (r.verified_purchase ? ' &middot; <span class="verified">Verified purchase</span>' : "") + '</div>' +
-                (r.body ? '<p>' + esc(r.body) + '</p>' : "") +
-                (reviewUser && r.user_id === reviewUser.id
-                    ? '<div class="review-mine"><button type="button" id="edit-review">Edit</button><button type="button" id="delete-review">Delete</button></div>'
-                    : "") +
+                '<div class="review-head">' + PT.stars(r.rating) + '</div>' +
+                '<div class="review-meta">' + esc(r.customer_name) + " &middot; " + esc(reviewDate(r.created_at)) +
+                ' &middot; <span class="verified">Verified purchase</span></div>' +
+                (r.review_text ? '<p>' + esc(r.review_text) + '</p>' : "") +
                 '</div>';
         }).join("");
 
@@ -1586,17 +1582,17 @@ function renderReviews() {
         html += '<p style="color:#666;margin-bottom:8px;">No reviews yet. Bought this? Tell other customers what you think.</p>';
     }
 
-    html += reviewFormHtml(mine);
+    html += reviewFormHtml();
 
     body.innerHTML = html;
     section.hidden = false;
 
-    reviewRating = mine ? mine.rating : 0;
+    reviewRating = 0;
     paintStarInput();
 }
 
 
-function reviewFormHtml(mine) {
+function reviewFormHtml() {
 
     if (!reviewUser) {
         return '<div class="review-form"><p>Please <a href="customer-login.html" style="color:#e00000;font-weight:bold;">log in</a> to write a review.</p></div>';
@@ -1606,19 +1602,21 @@ function reviewFormHtml(mine) {
     try { savedName = localStorage.getItem("ptReviewerName") || ""; } catch (e) { /* ignore */ }
 
     return '<div class="review-form" id="review-form">' +
-        '<h3>' + (mine ? "Edit your review" : "Write a review") + '</h3>' +
+        '<h3>Write a review</h3>' +
         '<label>Your rating</label>' +
         '<div class="star-input" id="star-input" role="radiogroup" aria-label="Your rating">' +
         [1, 2, 3, 4, 5].map(function (n) {
             return '<button type="button" data-star="' + n + '" role="radio" aria-label="' + n + ' star' + (n > 1 ? "s" : "") + '">★</button>';
         }).join("") + '</div>' +
         '<label for="rv-name">Your name (shown with the review)</label>' +
-        '<input type="text" id="rv-name" maxlength="40" value="' + esc(mine ? mine.reviewer_name : savedName) + '">' +
-        '<label for="rv-title">Title (optional)</label>' +
-        '<input type="text" id="rv-title" maxlength="80" value="' + esc(mine && mine.title ? mine.title : "") + '">' +
-        '<label for="rv-body">Your review (optional)</label>' +
-        '<textarea id="rv-body" maxlength="1500">' + esc(mine && mine.body ? mine.body : "") + '</textarea>' +
-        '<button type="button" class="btn" id="submit-review">' + (mine ? "Update review" : "Submit review") + '</button>' +
+        '<input type="text" id="rv-name" maxlength="100" value="' + esc(savedName) + '">' +
+        '<label for="rv-order">Completed order number</label>' +
+        '<input type="text" id="rv-order" maxlength="80" placeholder="e.g. PT123456789">' +
+        '<label for="rv-email">Checkout email address</label>' +
+        '<input type="email" id="rv-email" maxlength="254" value="' + esc(reviewUser.email || "") + '" placeholder="Email used at checkout">' +
+        '<label for="rv-body">Your review</label>' +
+        '<textarea id="rv-body" maxlength="2000" required placeholder="Share your experience with this product"></textarea>' +
+        '<button type="button" class="btn" id="submit-review">Submit review</button>' +
         '<div id="review-message" role="status"></div>' +
         '</div>';
 }
@@ -1647,19 +1645,26 @@ async function submitReview() {
     if (!reviewRating) { reviewMessage("Please choose a star rating.", "error"); return; }
 
     const name = document.getElementById("rv-name").value.trim();
+    const orderNumber = document.getElementById("rv-order").value.trim();
+    const email = document.getElementById("rv-email").value.trim();
+    const reviewText = document.getElementById("rv-body").value.trim();
 
     if (!name) { reviewMessage("Please enter your name.", "error"); return; }
+    if (!orderNumber) { reviewMessage("Please enter your completed order number.", "error"); return; }
+    if (!email) { reviewMessage("Please enter the email address used at checkout.", "error"); return; }
+    if (!reviewText) { reviewMessage("Please write a short review.", "error"); return; }
 
     const button = document.getElementById("submit-review");
     button.disabled = true;
     reviewMessage("Saving your review...", "");
 
-    const { error } = await supabaseClient.rpc("submit_product_review", {
+    const { data, error } = await supabaseClient.rpc("submit_product_review", {
+        p_order_number: orderNumber,
+        p_email: email,
         p_product_id: reviewProduct.id,
+        p_customer_name: name,
         p_rating: reviewRating,
-        p_title: document.getElementById("rv-title").value,
-        p_body: document.getElementById("rv-body").value,
-        p_name: name
+        p_review_text: reviewText
     });
 
     button.disabled = false;
@@ -1670,25 +1675,15 @@ async function submitReview() {
         return;
     }
 
+    if (data && data.success === false) {
+        reviewMessage(data.message || "We couldn't verify this purchase.", "error");
+        return;
+    }
+
     try { localStorage.setItem("ptReviewerName", name); } catch (e) { /* ignore */ }
 
     await loadReviews(reviewProduct);
-
-    reviewMessage("Thank you, your review has been saved.", "ok");
-}
-
-
-async function deleteMyReview() {
-
-    const mine = reviewList.find(function (r) { return reviewUser && r.user_id === reviewUser.id; });
-
-    if (!mine || !confirm("Delete your review?")) { return; }
-
-    const { error } = await supabaseClient.from("product_reviews").delete().eq("id", mine.id);
-
-    if (error) { console.error(error); alert("We couldn't delete your review. Please try again."); return; }
-
-    await loadReviews(reviewProduct);
+    reviewMessage("Thank you, your verified review has been saved.", "ok");
 }
 
 
@@ -1703,14 +1698,6 @@ document.getElementById("reviews").addEventListener("click", function (e) {
     }
 
     if (e.target.closest("#submit-review")) { submitReview(); return; }
-
-    if (e.target.closest("#delete-review")) { deleteMyReview(); return; }
-
-    if (e.target.closest("#edit-review")) {
-        const form = document.getElementById("review-form");
-        if (form) { form.scrollIntoView({ behavior: "smooth", block: "center" }); }
-        return;
-    }
 
     if (e.target.closest("#more-reviews")) {
         reviewsShown += 10;
