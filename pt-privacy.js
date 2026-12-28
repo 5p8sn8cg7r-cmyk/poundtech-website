@@ -29,6 +29,20 @@
     }
   }
 
+  // Conversion events are available only after the visitor accepts optional Meta tracking.
+  // loadPixel() installs fbq's queue synchronously, so events are safely queued while fbevents.js loads.
+  window.ptTrackMetaEvent = function (eventName, parameters, eventId) {
+    if (choice !== "accepted" || typeof eventName !== "string" || !eventName) return false;
+    loadPixel();
+    if (typeof window.fbq !== "function") return false;
+    if (eventId) {
+      window.fbq("track", eventName, parameters || {}, { eventID: String(eventId) });
+    } else {
+      window.fbq("track", eventName, parameters || {});
+    }
+    return true;
+  };
+
   function addStyles() {
     if (document.getElementById("pt-privacy-styles")) return;
     var style = document.createElement("style");
