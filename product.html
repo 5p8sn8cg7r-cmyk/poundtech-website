@@ -1498,30 +1498,27 @@ async function showFitBadges(product) {
 
 
 
-/* ---------- REVIEWS ---------- */
+/* ---------- APPROVED CUSTOMER REVIEWS ---------- */
 
 let reviewList = [];
-let reviewUser = null;
 let reviewProduct = null;
 let reviewsShown = 5;
-let reviewRating = 0;
 
 async function loadReviews(product) {
-
     reviewProduct = product;
-
-    const { data: sessionData } = await supabaseClient.auth.getSession();
-    reviewUser = sessionData && sessionData.session ? sessionData.session.user : null;
-
     const result = await supabaseClient
-        .from("product_reviews")
-        .select("id, product_id, order_number, customer_name, rating, review_text, created_at")
+        .from("reviews")
+        .select("id, product_id, order_id, reviewer_name, rating, body, source, status, created_at, received_at")
         .eq("product_id", product.id)
+        .eq("status", "approved")
         .order("created_at", { ascending: false })
         .limit(200);
 
     if (result.error) {
         console.error("REVIEWS:", result.error);
+        document.getElementById("reviews").hidden = true;
+        const line = document.getElementById("rating-line");
+        if (line) line.hidden = true;
         return;
     }
 
@@ -1529,182 +1526,101 @@ async function loadReviews(product) {
     renderReviews();
 }
 
-
 function reviewDate(iso) {
+    if (!iso) return "";
     return new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" });
 }
 
+function updateProductReviewSchema() {
+    const script = document.getElementById("product-jsonld");
+    if (!script || !script.textContent) return;
+    let schema;
+    try { schema = JSON.parse(script.textContent); } catch (e) { return; }
+    delete schema.aggregateRating;
+    delete schema.review;
+    if (reviewList.length) {
+        const avg = reviewList.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviewList.length;
+        schema.aggregateRating = {
+            "@type": "AggregateRating",
+            "ratingValue": Number(avg.toFixed(2)),
+            "reviewCount": reviewList.length,
+            "bestRating": 5,
+            "worstRating": 1
+        };
+        schema.review = reviewList.slice(0, 20).map(function (r) {
+            return {
+                "@type": "Review",
+                "author": { "@type": "Person", "name": r.reviewer_name },
+                "datePublished": (r.received_at || r.created_at || "").slice(0, 10),
+                "reviewBody": r.body,
+                "reviewRating": {
+                    "@type": "Rating",
+                    "ratingValue": r.rating,
+                    "bestRating": 5,
+                    "worstRating": 1
+                }
+            };
+        });
+    }
+    script.textContent = JSON.stringify(schema);
+}
 
 function renderReviews() {
-
     const section = document.getElementById("reviews");
     const body = document.getElementById("reviews-body");
+    const line = document.getElementById("rating-line");
     const count = reviewList.length;
 
-    const avg = count ? reviewList.reduce(function (t, r) { return t + r.rating; }, 0) / count : 0;
+    if (!count) {
+        section.hidden = true;
+        if (line) line.hidden = true;
+        updateProductReviewSchema();
+        return;
+    }
 
-    const line = document.getElementById("rating-line");
-
+    const avg = reviewList.reduce(function (sum, r) { return sum + Number(r.rating || 0); }, 0) / count;
     if (line) {
-        line.innerHTML = count
-            ? PT.stars(avg) + '<a href="#reviews">' + avg.toFixed(1) + " (" + count + (count === 1 ? " review" : " reviews") + ")</a>"
-            : '<a href="#reviews" style="margin-left:0;">Be the first to review</a>';
+        line.hidden = false;
+        line.innerHTML = PT.stars(avg) + '<a href="#reviews">' + avg.toFixed(1) + " (" + count + (count === 1 ? " review" : " reviews") + ")</a>";
     }
 
-    let html = "";
+    const bars = [5, 4, 3, 2, 1].map(function (n) {
+        const c = reviewList.filter(function (r) { return Number(r.rating) === n; }).length;
+        return '<div class="rev-bar"><span>' + n + ' star</span><span class="track"><span class="fill" style="display:block;width:' +
+            Math.round(c / count * 100) + '%"></span></span><span class="n">' + c + '</span></div>';
+    }).join("");
 
-    if (count) {
+    let html = '<div class="rev-summary"><div class="rev-big"><b>' + esc(avg.toFixed(1)) + '</b>' +
+        PT.stars(avg) + '<small>' + count + (count === 1 ? " review" : " reviews") + '</small></div>' +
+        '<div class="rev-bars">' + bars + '</div></div>';
 
-        const bars = [5, 4, 3, 2, 1].map(function (n) {
-            const c = reviewList.filter(function (r) { return r.rating === n; }).length;
-            return '<div class="rev-bar"><span>' + n + ' star</span><span class="track"><span class="fill" style="display:block;width:' +
-                   Math.round(c / count * 100) + '%"></span></span><span class="n">' + c + '</span></div>';
-        }).join("");
+    html += reviewList.slice(0, reviewsShown).map(function (r) {
+        const verified = r.order_id !== null
+            ? ' &middot; <span class="verified">Verified purchase</span>' : "";
+        const source = r.source && r.source !== "verified_purchase"
+            ? ' <span class="tag" style="display:inline-block;margin-left:5px;">via ' +
+                esc(({whatsapp:"WhatsApp",facebook:"Facebook",email:"Email"}[r.source] || r.source)) + '</span>' : "";
+        return '<article class="review"><div class="review-head">' + PT.stars(r.rating) + '</div>' +
+            '<div class="review-meta">' + esc(r.reviewer_name) + " &middot; " +
+            esc(reviewDate(r.received_at || r.created_at)) + verified + source + '</div>' +
+            '<p>' + esc(r.body) + '</p></article>';
+    }).join("");
 
-        html += '<div class="rev-summary">' +
-                '<div class="rev-big"><b>' + esc(avg.toFixed(1)) + '</b>' + PT.stars(avg) + '<small>' + count + (count === 1 ? " review" : " reviews") + '</small></div>' +
-                '<div class="rev-bars">' + bars + '</div></div>';
-
-        html += reviewList.slice(0, reviewsShown).map(function (r) {
-            return '<div class="review">' +
-                '<div class="review-head">' + PT.stars(r.rating) + '</div>' +
-                '<div class="review-meta">' + esc(r.customer_name) + " &middot; " + esc(reviewDate(r.created_at)) +
-                ' &middot; <span class="verified">Verified purchase</span></div>' +
-                (r.review_text ? '<p>' + esc(r.review_text) + '</p>' : "") +
-                '</div>';
-        }).join("");
-
-        if (count > reviewsShown) {
-            html += '<button type="button" class="more-reviews" id="more-reviews">Show more reviews</button>';
-        }
-
-    } else {
-        html += '<p style="color:#666;margin-bottom:8px;">No reviews yet. Bought this? Tell other customers what you think.</p>';
+    if (count > reviewsShown) {
+        html += '<button type="button" class="more-reviews" id="more-reviews">Show more reviews</button>';
     }
-
-    html += reviewFormHtml();
 
     body.innerHTML = html;
     section.hidden = false;
-
-    reviewRating = 0;
-    paintStarInput();
+    updateProductReviewSchema();
 }
-
-
-function reviewFormHtml() {
-
-    if (!reviewUser) {
-        return '<div class="review-form"><p>Please <a href="customer-login.html" style="color:#e00000;font-weight:bold;">log in</a> to write a review.</p></div>';
-    }
-
-    let savedName = "";
-    try { savedName = localStorage.getItem("ptReviewerName") || ""; } catch (e) { /* ignore */ }
-
-    return '<div class="review-form" id="review-form">' +
-        '<h3>Write a review</h3>' +
-        '<label>Your rating</label>' +
-        '<div class="star-input" id="star-input" role="radiogroup" aria-label="Your rating">' +
-        [1, 2, 3, 4, 5].map(function (n) {
-            return '<button type="button" data-star="' + n + '" role="radio" aria-label="' + n + ' star' + (n > 1 ? "s" : "") + '">★</button>';
-        }).join("") + '</div>' +
-        '<label for="rv-name">Your name (shown with the review)</label>' +
-        '<input type="text" id="rv-name" maxlength="100" value="' + esc(savedName) + '">' +
-        '<label for="rv-order">Completed order number</label>' +
-        '<input type="text" id="rv-order" maxlength="80" placeholder="e.g. PT123456789">' +
-        '<label for="rv-email">Checkout email address</label>' +
-        '<input type="email" id="rv-email" maxlength="254" value="' + esc(reviewUser.email || "") + '" placeholder="Email used at checkout">' +
-        '<label for="rv-body">Your review</label>' +
-        '<textarea id="rv-body" maxlength="2000" required placeholder="Share your experience with this product"></textarea>' +
-        '<button type="button" class="btn" id="submit-review">Submit review</button>' +
-        '<div id="review-message" role="status"></div>' +
-        '</div>';
-}
-
-
-function paintStarInput() {
-
-    document.querySelectorAll("#star-input button").forEach(function (b) {
-        const on = Number(b.getAttribute("data-star")) <= reviewRating;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-checked", on && Number(b.getAttribute("data-star")) === reviewRating ? "true" : "false");
-    });
-}
-
-
-function reviewMessage(text, kind) {
-    const el = document.getElementById("review-message");
-    if (el) { el.textContent = text; el.className = kind || ""; }
-}
-
-
-async function submitReview() {
-
-    if (!reviewUser || !reviewProduct) { return; }
-
-    if (!reviewRating) { reviewMessage("Please choose a star rating.", "error"); return; }
-
-    const name = document.getElementById("rv-name").value.trim();
-    const orderNumber = document.getElementById("rv-order").value.trim();
-    const email = document.getElementById("rv-email").value.trim();
-    const reviewText = document.getElementById("rv-body").value.trim();
-
-    if (!name) { reviewMessage("Please enter your name.", "error"); return; }
-    if (!orderNumber) { reviewMessage("Please enter your completed order number.", "error"); return; }
-    if (!email) { reviewMessage("Please enter the email address used at checkout.", "error"); return; }
-    if (!reviewText) { reviewMessage("Please write a short review.", "error"); return; }
-
-    const button = document.getElementById("submit-review");
-    button.disabled = true;
-    reviewMessage("Saving your review...", "");
-
-    const { data, error } = await supabaseClient.rpc("submit_product_review", {
-        p_order_number: orderNumber,
-        p_email: email,
-        p_product_id: reviewProduct.id,
-        p_customer_name: name,
-        p_rating: reviewRating,
-        p_review_text: reviewText
-    });
-
-    button.disabled = false;
-
-    if (error) {
-        console.error(error);
-        reviewMessage(error.message, "error");
-        return;
-    }
-
-    if (data && data.success === false) {
-        reviewMessage(data.message || "We couldn't verify this purchase.", "error");
-        return;
-    }
-
-    try { localStorage.setItem("ptReviewerName", name); } catch (e) { /* ignore */ }
-
-    await loadReviews(reviewProduct);
-    reviewMessage("Thank you, your verified review has been saved.", "ok");
-}
-
 
 document.getElementById("reviews").addEventListener("click", function (e) {
-
-    const star = e.target.closest("[data-star]");
-
-    if (star) {
-        reviewRating = Number(star.getAttribute("data-star"));
-        paintStarInput();
-        return;
-    }
-
-    if (e.target.closest("#submit-review")) { submitReview(); return; }
-
     if (e.target.closest("#more-reviews")) {
         reviewsShown += 10;
         renderReviews();
     }
 });
-
 
 let similarById = {};
 
