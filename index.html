@@ -3373,6 +3373,17 @@ async function renderCheckout() {
         return;
     }
 
+    if (!window.__ptCheckoutEventTracked && typeof window.ptTrackMetaEvent === "function") {
+        const itemCount = cart.reduce(function(total, item) {
+            return total + Math.max(1, Number(item.quantity) || 1);
+        }, 0);
+        window.__ptCheckoutEventTracked = window.ptTrackMetaEvent(
+            "InitiateCheckout",
+            { currency: "ZAR", num_items: itemCount },
+            "checkout-" + ((window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : Date.now())
+        );
+    }
+
     const deliveryBox = document.getElementById("checkout-delivery-options");
     deliveryBox.innerHTML = '<p style="color:#777;">Loading delivery options...</p>';
 
