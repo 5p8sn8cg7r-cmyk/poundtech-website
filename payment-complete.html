@@ -78,6 +78,7 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/pt-privacy.js?v=1"></script>
 
 <script>
 
@@ -147,8 +148,22 @@ async function check() {
             // The order number is the event ID and local guard to avoid repeat purchases on refresh.
             try {
                 const purchaseKey = "pt_meta_purchase_sent_" + orderNumber;
-                if (!localStorage.getItem(purchaseKey) && typeof window.ptTrackMetaEvent === "function") {
-                    if (window.ptTrackMetaEvent("Purchase", { currency: "ZAR" }, "purchase-" + orderNumber)) {
+                const { data: purchaseAmount, error: purchaseValueError } = await supabaseClient.rpc("get_order_purchase_value", {
+                    p_order_number: orderNumber,
+                    p_checkout_token: checkoutToken
+                });
+                const purchaseValue = Number(purchaseAmount);
+                if (!purchaseValueError &&
+                    purchaseAmount !== null &&
+                    purchaseAmount !== undefined &&
+                    Number.isFinite(purchaseValue) &&
+                    purchaseValue >= 0 &&
+                    !localStorage.getItem(purchaseKey) &&
+                    typeof window.ptTrackMetaEvent === "function") {
+                    if (window.ptTrackMetaEvent("Purchase", {
+                        value: Math.round(purchaseValue * 100) / 100,
+                        currency: "ZAR"
+                    }, "purchase-" + orderNumber)) {
                         localStorage.setItem(purchaseKey, "1");
                     }
                 }
@@ -179,6 +194,5 @@ check();
 
 </script>
 
-<script src="/pt-privacy.js?v=1" defer></script>
 </body>
 </html>
