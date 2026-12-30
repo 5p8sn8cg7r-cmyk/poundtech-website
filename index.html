@@ -415,6 +415,63 @@ nav a:hover {
     box-shadow: 0 10px 24px rgba(0,0,0,0.10);
 }
 
+/* Fixed bundles are intentionally distinct from ordinary sale products. */
+.product.pt-combo-card {
+    border: 2px solid #e00000;
+    box-shadow: 0 4px 16px rgba(224, 0, 0, .11);
+}
+.product.pt-combo-card:hover {
+    border-color: #b80000;
+    box-shadow: 0 12px 28px rgba(224, 0, 0, .17);
+}
+.pt-combo-ribbon {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: #e00000;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: .07em;
+    line-height: 1;
+    box-shadow: 0 2px 8px rgba(0,0,0,.2);
+}
+.pt-combo-ribbon::before { content: "✦"; font-size: 12px; }
+.pt-combo-saving {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    margin: 0 0 2px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: #e8f6ed;
+    color: #14743a;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: .025em;
+}
+.pt-combo-footer {
+    margin-top: 2px;
+    padding: 9px 10px;
+    border-radius: 6px;
+    background: #17191d;
+    color: #fff;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: .08em;
+}
+@media (max-width: 700px) {
+    .pt-combo-ribbon { top: 8px; left: 8px; padding: 6px 8px; font-size: 9px; }
+    .pt-combo-footer { font-size: 9px; padding: 8px 6px; }
+}
+
 .pt-pro-badge {
     display: inline-flex;
     align-items: center;
@@ -3922,9 +3979,21 @@ function renderProductCard(product, status) {
         : "event.stopPropagation(); addCart(\'" + js(product.id) + "\', '" + js(product.supplier_id) + "\', '" + js(product.name) + "\', " + Number(PT.sale(product).now) + ", '" + js(product.image_url) + "\')";
 
     const productHref = "product.html?id=" + encodeURIComponent(product.id);
+    const bundleComponents = product.specifications && Array.isArray(product.specifications.bundle_components)
+        ? product.specifications.bundle_components : [];
+    const isCombo = !!(product.specifications && (
+        product.specifications.bundle_type === "fixed_bundle" || bundleComponents.length > 0
+    ));
+    const comboSale = isCombo ? PT.sale(product) : null;
+    const comboSaving = comboSale && comboSale.priced && comboSale.save > 0
+        ? '<span class="pt-combo-saving">SAVE ' + esc(PT.money(comboSale.save)) + '</span>' : '';
+    const comboFooter = isCombo
+        ? '<div class="pt-combo-footer">' +
+            (bundleComponents.length ? bundleComponents.length + ' PRODUCTS' : 'BUNDLE DEAL') +
+            ' &nbsp;•&nbsp; ONE SPECIAL PRICE</div>' : '';
 
     return `
-        <div class="product">
+        <div class="product${isCombo ? ' pt-combo-card' : ''}">
 
             <div class="product-image">
                 <a class="product-card-image-link" href="${productHref}" onclick="PT.prepareOpen('${esc(product.id)}')">
@@ -3943,6 +4012,7 @@ function renderProductCard(product, status) {
                     }
                 </a>
                 ${PT.ribbons(product)}
+                ${isCombo ? '<span class="pt-combo-ribbon">COMBO DEAL</span>' : ''}
                 ${PT.cardActions(product)}
             </div>
 
@@ -3958,10 +4028,12 @@ function renderProductCard(product, status) {
 
                 <div class="product-card-footer">
                     ${PT.price(product)}
+                    ${comboSaving}
                     ${Number(product.stock) > 0
                         ? `<button onclick="${esc(handler)}">${hasSizes ? "Choose size" : "Add to Cart"}</button>`
                         : '<button type="button" disabled style="background:#777;cursor:not-allowed;">Out of stock</button>'}
                     ${Number(product.stock) <= 0 ? '<p style="margin:6px 0 0;color:#a00;font-size:12px;font-weight:700;">Currently unavailable</p>' : ''}
+                    ${comboFooter}
                 </div>
             </div>
         </div>
