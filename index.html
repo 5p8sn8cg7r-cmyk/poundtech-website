@@ -2187,6 +2187,15 @@ Discover parts and accessories, book trusted automotive services, and connect wi
     <span>Apparel &amp; Gear</span>
 </div>
 
+<div class="category" onclick="filterCategory('Tools')">
+    <svg class="cat-icon" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-3-3z"/></svg>
+    <span>Tools</span>
+</div>
+<div class="category" onclick="filterCategory('Electronics &amp; Safety')">
+    <svg class="cat-icon" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 10h8M8 14h4M12 3v3M12 18v3"/></svg>
+    <span>Electronics &amp; Safety</span>
+</div>
+
 </div>
 
 <input type="range" id="category-slider" class="category-slider" min="0" max="100" value="0" aria-label="Scroll categories">
@@ -3870,35 +3879,34 @@ if (new URLSearchParams(window.location.search).get("openCart") === "1" ||
 // ================= PRODUCT LISTING =================
 // Category/group and vehicle filters work together.
 
+// Keep the supplier's original product.category untouched; these are browse-only mappings.
+const CATEGORY_FILTERS = {
+    "4x4 & Off-Road": {
+        categories: ["Bakkie Bed Racks & Cargo Systems", "Van Accessories & Roof Rack Systems"],
+        prefixes: ["4x4", "Camping & 4x4"]
+    },
+    "Car Care": { categories: ["Car Care & Detailing"] },
+    "Wheels & Tyres": { categories: ["Tyre Repair & Recovery", "Tyre Accessories", "Tyre Inflators & Pressure Gauges", "Tyre & Wheel Accessories", "Tyre & Wheel Security"] },
+    "Batteries & Electrical": { categories: ["Battery Chargers", "Battery Chargers & Jump Starters", "Jump Starters", "EV Chargers"] },
+    "Exterior": { categories: ["Exterior Protection"] },
+    "Interior": { categories: ["Car Accessories", "Travel & Comfort", "Family & Travel"] },
+    "Tools": { categories: ["Diagnostic Tools", "Workshop Tools", "Workshop Equipment", "Air Conditioning Tools", "Key Programming Tools"] },
+    "Electronics & Safety": { categories: ["Electronics & Dash Cameras", "Dash & Reversing Cameras", "Dash Cameras", "Vehicle Security & Storage", "Safety & Security", "Emergency & Roadside"] }
+};
+
 const GROUPS = {
     parts: {
         title: "Parts",
         categories: [
-            "Engine Parts",
-            "Wheels & Tyres",
-            "Brakes",
-            "Suspension & Steering",
-            "Oils & Maintenance",
-            "Batteries & Electrical",
-            "Commercial & Trucking"
+            "Engine Parts", "Wheels & Tyres", "Brakes", "Suspension & Steering",
+            "Oils & Maintenance", "Batteries & Electrical", "Commercial & Trucking", "Tools"
         ]
     },
     accessories: {
         title: "Accessories",
         categories: [
-            "Lighting",
-            "Exterior",
-            "Car Audio",
-            "Interior",
-            "4x4 & Off-Road",
-            "Performance & Exhaust",
-            "Car Care",
-            "Apparel & Gear - Caps & Headwear",
-            "Apparel & Gear - Gloves",
-            "Apparel & Gear - Vests & Workwear",
-            "Apparel & Gear - Clothing",
-            "Apparel & Gear - Protective & Riding Gear",
-            "Apparel & Gear - Footwear"
+            "Lighting", "Exterior", "Car Audio", "Interior", "4x4 & Off-Road",
+            "Performance & Exhaust", "Car Care", "Electronics & Safety", "Apparel & Gear"
         ]
     }
 };
@@ -4214,7 +4222,16 @@ async function loadProducts(append) {
         .eq("status", "Active");
 
     if (activeFilter) {
-        query = query.in("category", activeFilter.categories);
+        const clauses = [];
+        if (activeFilter.categories && activeFilter.categories.length) {
+            clauses.push("category.in.(" + activeFilter.categories.map(function(value) {
+                return '"' + String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+            }).join(",") + ")");
+        }
+        (activeFilter.prefixes || []).forEach(function(prefix) {
+            clauses.push("category.like." + prefix + "%");
+        });
+        if (clauses.length) query = query.or(clauses.join(","));
     }
 
     const productOrder = sortMode === "newest"
@@ -4600,19 +4617,35 @@ document.getElementById("chip-stock").addEventListener("click", function (e) {
     renderLoaded();
 });
 
+function expandCategoryFilters(categoryNames) {
+    const categories = new Set();
+    const prefixes = new Set();
+    (categoryNames || []).forEach(function(name) {
+        const mapping = CATEGORY_FILTERS[name];
+        if (mapping) {
+            (mapping.categories || []).forEach(value => categories.add(value));
+            (mapping.prefixes || []).forEach(value => prefixes.add(value));
+        } else if (name === "Apparel & Gear") {
+            APPAREL_GEAR_CATEGORIES.forEach(value => categories.add(value));
+        } else {
+            categories.add(name);
+        }
+    });
+    return { categories: Array.from(categories), prefixes: Array.from(prefixes) };
+}
+
 async function filterCategory(category) {
 
-    const isApparelGear = category === "Apparel & Gear";
-    const nextCategories = isApparelGear ? APPAREL_GEAR_CATEGORIES : [category];
     const sameTile =
         activeFilter &&
         (activeFilter.categoryTile === category ||
-         (activeFilter.categories.length === 1 && activeFilter.categories[0] === category));
+         activeFilter.title === category);
 
     // Tapping the active tile again clears the filter.
+    const expanded = expandCategoryFilters([category]);
     activeFilter = sameTile
         ? null
-        : { title: category, categories: nextCategories, categoryTile: category };
+        : { title: category, categories: expanded.categories, prefixes: expanded.prefixes, categoryTile: category };
 
     await loadProducts();
 
@@ -4663,7 +4696,8 @@ async function showGroup(key) {
         return;
     }
 
-    activeFilter = { title: group.title, categories: group.categories };
+    const expanded = expandCategoryFilters(group.categories);
+    activeFilter = { title: group.title, categories: expanded.categories, prefixes: expanded.prefixes };
 
     await loadProducts();
 
