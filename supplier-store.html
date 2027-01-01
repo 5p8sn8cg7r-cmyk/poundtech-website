@@ -639,7 +639,7 @@ body { background:#f3f4f6; color:#111; font-family:Arial,Helvetica,sans-serif; }
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7"></path><path d="M5 9.5V21h14V9.5"></path><path d="M8 21v-8h8v8"></path><path d="M8 15h8M8 18h8"></path></svg>
                 <span>My Garage</span>
             </a>
-            <a class="nav-cta cart-icon-only" href="cart.html" aria-label="My Cart" title="My Cart">
+            <a class="nav-cta cart-icon-only" href="/index.html?openCart=1" aria-label="My Cart" title="My Cart">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"></path><circle cx="10" cy="20" r="1"></circle><circle cx="18" cy="20" r="1"></circle></svg>
             </a>
         </nav>
@@ -1021,7 +1021,7 @@ function renderSupplierProducts() {
                         <p class="product-category">${PT.esc(product.category || "Automotive")}</p>
                         <h3>${PT.esc(product.name)}</h3>
                         ${fitLabel}
-                        <div class="price">${PT.money(product.price)}</div>
+                        <div class="price">${PT.price(product)}</div>
                         ${Number(product.stock) <= 0
                             ? '<p style="margin:0 0 10px;color:#a00;font-size:12px;font-weight:700;">Out of stock</p>'
                             : Number(product.stock) <= 5
@@ -1030,7 +1030,7 @@ function renderSupplierProducts() {
                         <div class="product-actions">
                             <button class="view-btn" onclick="event.stopPropagation();window.location.href='product.html?id=${encodeURIComponent(product.id)}'">View details</button>
 ${Number(product.stock) > 0
-                                ? `<button class="cart-btn" onclick="event.stopPropagation();addSupplierProductToCart(${JSON.stringify(String(product.id))},${JSON.stringify(String(product.supplier_id))},${JSON.stringify(String(product.name || ""))},${Number(product.price)||0},${JSON.stringify(String(product.image_url || ""))})">${product.specifications && product.specifications.sizes && String(product.specifications.sizes).trim() ? "Choose size" : "Add to cart"}</button>`
+                                ? `<button class="cart-btn" onclick="event.stopPropagation();addSupplierProductToCart(${JSON.stringify(String(product.id))},${JSON.stringify(String(product.supplier_id))},${JSON.stringify(String(product.name || ""))},${PT.sale(product).now},${JSON.stringify(String(product.image_url || ""))})">${product.specifications && product.specifications.sizes && String(product.specifications.sizes).trim() ? "Choose size" : "Add to cart"}</button>`
                                 : '<button class="cart-btn" type="button" disabled style="background:#777;cursor:not-allowed;">Out of stock</button>'}
                         </div>
                     </div>
