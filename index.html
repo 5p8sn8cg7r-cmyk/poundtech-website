@@ -4623,6 +4623,7 @@ function expandCategoryFilters(categoryNames) {
     (categoryNames || []).forEach(function(name) {
         const mapping = CATEGORY_FILTERS[name];
         if (mapping) {
+            categories.add(name);
             (mapping.categories || []).forEach(value => categories.add(value));
             (mapping.prefixes || []).forEach(value => prefixes.add(value));
         } else if (name === "Apparel & Gear") {
